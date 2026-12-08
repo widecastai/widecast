@@ -35,6 +35,8 @@ Open the profile menu in the top corner and choose **Subscription & Credits**. T
 
 Free accounts can make videos up to **90 seconds** long. Paid accounts can make videos up to **5 minutes**. Most other features work the same, so you can try the flow end to end before upgrading; a few features are paid-only, such as connecting social accounts and voice cloning.
 
+The paid plans are Starter ($20 a month), Consistent ($100) and Dominant ($200). Starter connects your accounts and writes your posts and video scripts; ready-made videos, email marketing and posting into Facebook groups start with Consistent.
+
 ## Upgrade or downgrade
 
 Open **Subscription & Credits** and pick the plan you want:

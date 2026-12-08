@@ -249,6 +249,14 @@ tags:
     description: Create short https://widecast.ai/s/<ID> links that redirect to any http(s) URL, look one up (destination + clicks) and change where it goes (free).
   - name: Account
     description: An AI agent creates or opens the owner's account with their email and a 6-digit code, and hands them a one-click sign-in link (free).
+  - name: Social API
+    description: Upload-post compatible comments, DMs, AutoDM and page reads under /v1/up.
+  - name: Email tracking
+    description: Open, click and unsubscribe tracking for an account's own emails.
+  - name: Lead magnets
+    description: Branded lead magnet pages, link codes, captured emails and the embed key.
+  - name: CRM store
+    description: The account's online CRM, per client - import, read, change feed and writes.
   - name: Tickets
     description: An AI agent files a problem ticket for the WideCast team, follows it, answers the team's questions and confirms the fix (free).
   - name: Skills
@@ -2239,6 +2247,906 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /v1/track/events:
+    get:
+      tags: [Email tracking]
+      operationId: listTrackEvents
+      summary: Pull the account's email open / click / unsubscribe events since a cursor. Free, read-only.
+      description: |
+        Free. Returns tracking events recorded for this account's own tracked email links, newer than `since`.
+        Events are kept in memory only: when the server restarted since your last pull, `restarted` is true,
+        reset your cursor and expect a gap. `count` equal to `ring_cap` means you polled too slowly and older
+        events were dropped.
+      parameters:
+        - { name: since, in: query, required: false, schema: { type: integer, default: 0 }, description: "The `cursor` of your previous pull (events with `seq` above it are returned). Non-numeric counts as 0." }
+        - { name: boot, in: query, required: false, schema: { type: string }, description: "The `boot_id` of your previous pull. A different value means the server restarted." }
+      responses:
+        '200':
+          description: The events.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackEvents' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/track/secret:
+    get:
+      tags: [Email tracking]
+      operationId: getTrackSecret
+      summary: Read the account's tracking-link signing secret, so tracked links can be signed locally. Free.
+      description: |
+        Free. Returns the signing secret of the account the key belongs to (never another account's) and the
+        base URL the tracking links use. The secret works like an API key for tracked links.
+      responses:
+        '200':
+          description: The secret.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackSecret' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/track/mint:
+    post:
+      tags: [Email tracking]
+      operationId: mintTrackLinks
+      summary: Create signed open-pixel, unsubscribe and click-tracking URLs for one email message. Free.
+      description: |
+        Free, synchronous. Returns tracking URLs signed for this account for the message `msg_ref`. `open_url` and
+        `unsub_url` are returned unless switched off; one `click_urls` entry per http(s) link in `links`
+        (other entries are skipped).
+        Note: the missing-`msg_ref` 400 body is `{"error": "msg_ref required"}`, not the standard error envelope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrackMintRequest' }
+      responses:
+        '200':
+          description: The signed URLs.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrackMint' }
+        '400':
+          description: "`msg_ref` missing (body `{error: \"msg_ref required\"}`)."
+          content:
+            application/json:
+              schema: { type: object, properties: { error: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- Lead magnets
+  /v1/magnet/domain:
+    get:
+      tags: [Lead magnets]
+      operationId: getMagnetDomain
+      summary: Live status of a connected lead-magnet host (page certificate, email sender verification, DNS records). Free.
+      description: |
+        Free. `host` is `value.<domain>` for a branded page host, or the plain domain of a sender-only connection.
+        404 `domain_not_found` when the host is not connected to this account.
+      parameters:
+        - { name: host, in: query, required: true, schema: { type: string }, example: value.example.com }
+      responses:
+        '200':
+          description: The host status.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetDomain' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "`domain_not_found`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "`magnet_unavailable` - the lead magnet module is not installed on this server."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [Lead magnets]
+      operationId: connectMagnetDomain
+      summary: Connect (or refresh) a lead-magnet host for the account, or release it with action "release".
+      description: |
+        Connects `value.<domain>` (page host) or, with `mode: "email"`, a sender-only domain. Values not passed keep
+        what an existing connection already has. Returns the same object as `GET /v1/magnet/domain`, including the
+        DNS `records` to add. `{host, action: "release"}` disconnects the host and retires its magnets.
+        At most 10 hosts per account. Errors: `host_taken` (409), `host_limit` (409), `missing_business_name`,
+        `invalid_host`, `invalid_mode`, `invalid_reply_to` (400), `cloudflare_error` (502, on release).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MagnetDomainRequest' }
+      responses:
+        '200':
+          description: "The host status (or, for release, `{object: \"magnet.domain\", host, status: \"released\", warnings}`)."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetDomain' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "`domain_not_found` (release of a host that is not connected)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: "`host_taken` or `host_limit`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/magnet:
+    get:
+      tags: [Lead magnets]
+      operationId: listMagnets
+      summary: List the account's lead magnet pages, newest first. Free, read-only.
+      description: Free. Each magnet carries its `page_url` and a `preview_url`. `host` narrows to one connected host.
+      parameters:
+        - { name: host, in: query, required: false, schema: { type: string }, description: "Only the magnets of this host." }
+      responses:
+        '200':
+          description: The magnets.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Lead magnets]
+      operationId: upsertMagnet
+      summary: Create one lead magnet page, or edit one by passing its magnet_id.
+      description: |
+        Without `magnet_id` a new page is created (it never replaces an existing page). With `magnet_id` the page is
+        edited and every field not passed is kept. `status` `live` needs the host to be ready. The delivery is a
+        finished video of the account (`{type: "video", topic_id}`) or a document uploaded with
+        `POST /v1/magnet/file` (`{type: "document", file_key, filename}`).
+        Errors: `invalid_host`, `invalid_slug`, `missing_title`, `invalid_status`, `invalid_asks`, `invalid_delivery`,
+        `invalid_cover_url`, `invalid_magnet_id`, `invalid_file_key` (400); `domain_not_found`, `magnet_not_found`,
+        `video_not_found` (404); `slug_taken`, `magnet_retired`, `domain_not_ready`, `video_not_ready`,
+        `file_not_uploaded` (409); `file_too_large` (413).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MagnetUpsertRequest' }
+      responses:
+        '200':
+          description: The magnet as saved.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Magnet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "`slug_taken`, `magnet_retired`, `domain_not_ready`, `video_not_ready` or `file_not_uploaded`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/magnet/codes:
+    post:
+      tags: [Lead magnets]
+      operationId: mintMagnetCodes
+      summary: Mint link codes (?s=) for one magnet's placements, so each placement is counted separately.
+      description: |
+        Free. Only minted codes are counted; anything else is unattributed. At most 1000 codes per magnet
+        (409 `code_limit`). `count` is clamped to 1-50. 404 `magnet_not_found`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [magnet_id]
+              properties:
+                magnet_id: { type: string, pattern: '^mg_[0-9a-f]{12}$' }
+                count: { type: integer, minimum: 1, maximum: 50, default: 1 }
+      responses:
+        '200':
+          description: The new codes with their full URLs.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetCodes' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "`code_limit`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/magnet/file:
+    post:
+      tags: [Lead magnets]
+      operationId: createMagnetUpload
+      summary: Get a presigned PUT URL to upload a lead magnet document (up to 100 MB).
+      description: |
+        Free. Returns `upload_url` (HTTP PUT the file bytes with `Content-Type: content_type`, valid
+        `expires_in` seconds) and the `file_key` to pass as `delivery.file_key` in `POST /v1/magnet`. The file
+        type comes from the filename extension. 400 `invalid_file_size` when `size` is not 1 byte to 100 MB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, size]
+              properties:
+                filename: { type: string, description: "With its extension (e.g. `guide.pdf`)." }
+                size: { type: integer, minimum: 1, maximum: 104857600, description: "File size in bytes." }
+      responses:
+        '200':
+          description: The upload target.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetUpload' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/magnet/captures:
+    get:
+      tags: [Lead magnets]
+      operationId: pullMagnetCaptures
+      summary: Pull the emails visitors left on the account's lead magnet pages that have not been acknowledged yet, oldest first.
+      description: |
+        Free. Contains visitors' email addresses and answers: handle as personal data. Acknowledge what you stored
+        with `POST /v1/magnet/captures/ack`, otherwise the same rows come back. Personal data is removed from the
+        server 30 days after acknowledgement (120 days if never pulled).
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: hosts, in: query, required: false, schema: { type: string }, description: "Comma-separated page hosts to limit the pull to. With `embed=1`: comma-separated client routes (`<client>/<workspace>`)." }
+        - { name: embed, in: query, required: false, schema: { type: string, enum: ['1'] }, description: "`1` returns only the captures of the embedded email box; otherwise embed captures are left out." }
+      responses:
+        '200':
+          description: The captures.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetCaptureList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/magnet/captures/ack:
+    post:
+      tags: [Lead magnets]
+      operationId: ackMagnetCaptures
+      summary: Mark captures as stored, so they are not returned again.
+      description: Free. Up to 500 `capture_id`s (24 hex characters each); other values are ignored. Only this account's rows can be touched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, maxItems: 500, items: { type: string, pattern: '^[a-f0-9]{24}$' } }
+      responses:
+        '200':
+          description: How many rows were acknowledged.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, example: magnet.ack }
+                  acked: { description: "The count reported by the store.", type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/magnet/stats:
+    get:
+      tags: [Lead magnets]
+      operationId: getMagnetStats
+      summary: Daily counters per magnet per link code (views, captures, delivered, opened, suppressed, repeats). Free, read-only.
+      parameters:
+        - { name: since, in: query, required: false, schema: { type: string, pattern: '^[0-9]{8}$' }, description: "First day to include, `YYYYMMDD`. Non-digits are stripped." }
+        - { name: magnet_id, in: query, required: false, schema: { type: string, pattern: '^mg_[0-9a-f]{12}$' } }
+      responses:
+        '200':
+          description: One row per magnet, code and day, oldest first. The server returns at most 10000 rows (oldest days dropped).
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetStatsList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/magnet/embed/secret:
+    get:
+      tags: [Lead magnets]
+      operationId: getMagnetEmbedSecret
+      summary: Read the account's embed signing secret (made on first use). Never cached.
+      description: |
+        Free. The secret signs the one-line embed code for the account's pages. It works like an API key for the
+        embed code. The answer carries `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: The embed secret.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetEmbedSecret' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "`embed_key_conflict`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/magnet/embed/rotate:
+    post:
+      tags: [Lead magnets]
+      operationId: rotateMagnetEmbedSecret
+      summary: Create a new embed key version. Every embed line signed with an older version stops working.
+      description: Free. No body. Use it after a leaked secret or for a fresh start; embed lines must then be signed again with the new secret.
+      responses:
+        '200':
+          description: The new embed secret.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetEmbedSecret' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "`embed_key_conflict`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: "`storage_error` - the key could not be changed; retry."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/magnet/embed/pages:
+    get:
+      tags: [Lead magnets]
+      operationId: listMagnetEmbedPages
+      summary: List the pages that carry the account's embed line, newest sighting first. Free, read-only.
+      parameters:
+        - { name: since, in: query, required: false, schema: { type: integer, default: 0 }, description: "Unix seconds of the last sighting you already have." }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 } }
+      responses:
+        '200':
+          description: The pages.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetEmbedPageList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/magnet/links:
+    get:
+      tags: [Lead magnets]
+      operationId: getMagnetLinks
+      summary: Read how one client's lead magnet pages are grouped (which page is part of which root lead magnet).
+      parameters:
+        - { name: client, in: query, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,63}$' }, description: "Client slug." }
+      responses:
+        '200':
+          description: The links.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MagnetLinkList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Lead magnets]
+      operationId: putMagnetLinks
+      summary: Save one client's lead magnet grouping (join or split pages). The newer linked_at wins.
+      description: |
+        Up to 500 links per call. A link with `part_of` joins that page to a root lead magnet; `part_of: ""` with a
+        newer `linked_at` splits it. A row without `linked_at` only reports the page language. 400
+        `invalid_request` for a bad client, an unknown magnet id, an unknown language or a bad `linked_at`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MagnetLinksRequest' }
+      responses:
+        '200':
+          description: How many link rows changed.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, example: magnet.links }
+                  client: { type: string }
+                  written: { type: integer }
+                  count: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- CRM store
+  /v1/crmstore/import:
+    post:
+      tags: [CRM store]
+      operationId: crmstoreImport
+      summary: Upload a node's local CRM records (contacts, deals, activity logs, suppression, pipelines, segments) to the account's online CRM. Idempotent, never destructive.
+      description: |
+        Free. Body is checked as a whole first: a refused batch writes nothing. At most 1000 records per batch,
+        request body at most 8 MB. Existing contacts are unioned (server edits win), same-person contacts are
+        merged, opt-outs and bounces are never undone. Returns counts per kind.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmStoreImportRequest' }
+      responses:
+        '200':
+          description: Counts per kind.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrmStoreImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "`client_deleted` or `delete_in_progress` - the client was deleted."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: "`payload_too_large` - over 8 MB."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "`crmstore_unavailable`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/crmstore/capture:
+    post:
+      tags: [CRM store]
+      operationId: crmstoreCapture
+      summary: Capture lead rows into the account's online CRM (1 to 200 rows per call). dry_run only checks.
+      description: |
+        Free. Each row is captured on its own: one bad row never costs the others. Returns the capture tally
+        (`captured`, `matched`, `failed`, `skipped`, per-row `results`) and `exit_code`. `dry_run` is a dry run only
+        when it is the JSON `true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client, rows]
+              properties:
+                client: { $ref: '#/components/schemas/CrmClientSlug' }
+                rows: { type: array, minItems: 1, maxItems: 200, items: { type: object, additionalProperties: true }, description: "Lead rows (profile_url, post_url, classification, ...)." }
+                dry_run: { type: boolean }
+                date: { type: string, description: "Accepted and unused." }
+      responses:
+        '200':
+          description: "The capture result (`object: lead_capture`)."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "`client_deleted`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/crmstore/op:
+    post:
+      tags: [CRM store]
+      operationId: crmstoreOp
+      summary: Run one CRM operation (contact upsert/get/find/update/tags/stage, note, activity, task, deal, enroll, delete/restore).
+      description: |
+        Free. `op` is one of `contact.upsert`, `contact.get`, `contact.find`, `contact.update`, `contact.tags`,
+        `contact.stage`, `note.add`, `activity.log`, `task.create`, `task.complete`, `deal.upsert`, `enroll`,
+        `contact.delete`, `contact.restore`. `if_rev` (with `contact.stage`, `contact.tags`, `contact.update`,
+        `contact.delete`, `contact.restore`) is the `wc_rev` you read: a contact changed since answers 409
+        `rev_conflict` (`error.details.current_rev`): read again and retry. A contact past the plan's contact cap is
+        returned trimmed (`locked: true`) and cannot be enrolled or given a new email/phone: 403 `contact_locked`.
+        The answer is the operation's own result; contact answers carry `wc_rev`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmStoreOpRequest' }
+      responses:
+        '200':
+          description: The operation result.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: "`contact_locked` (`error.details`: contact_id, tier, upgrade_url) or another refusal."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: "`rev_conflict`, `client_deleted`, `not_connected`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/crmstore/manifest:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreManifest
+      summary: Content hash of every contact and deal and the import keys of every log row, for an upload audit.
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+      responses:
+        '200':
+          description: The manifest.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, example: crmstore_manifest }
+                  client: { type: string }
+                  contacts: { type: object, additionalProperties: { type: string }, description: "contact id -> content hash." }
+                  merged: { type: object, additionalProperties: { type: string }, description: "merged id -> the contact it was merged into." }
+                  deals: { type: object, additionalProperties: { type: string } }
+                  logs: { type: object, additionalProperties: true, description: "Per log (activities, messages, tasks, suppression): `{rows, keys}`." }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/contacts:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreListContacts
+      summary: List the online CRM's contacts in id order, with filters and a cursor.
+      description: |
+        Free, read-only. Each item is `{id, wc_rev, locked, doc, wc_nodes?}`; a contact past the plan's cap is
+        returned trimmed (`locked: true`). `lock` summarises the plan's cap. A client without a CRM yet answers an
+        empty list.
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+        - { name: q, in: query, required: false, schema: { type: string }, description: "Matches name, email, company, social." }
+        - { name: stage, in: query, required: false, schema: { type: string }, description: "Exact lifecycle stage." }
+        - { name: temperature, in: query, required: false, schema: { type: string, enum: [hot, warm, watch] } }
+        - { name: tag, in: query, required: false, schema: { type: string }, description: "Exact tag." }
+        - { name: magnet, in: query, required: false, schema: { type: string }, description: "A lead magnet id, or `any`." }
+        - { name: updated_since, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: include, in: query, required: false, schema: { type: string }, description: "Comma list of `merged`, `deleted`." }
+        - { name: cursor, in: query, required: false, schema: { type: string }, description: "`next_cursor` of the previous page." }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: A page of contacts.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrmStoreContactList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/contacts/{id}:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreGetContact
+      summary: Read one contact with its change history and newest activities. A merged id answers with the contact it became.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 128 } }
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+        - { name: activities, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 200, default: 40 }, description: "How many newest activities to include." }
+      responses:
+        '200':
+          description: "The contact: `{object: contact, client, id, wc_rev, locked, doc, wc_nodes, history, activities}`; `resolved_from` when a merged id was asked. A locked contact returns the trimmed `doc` with `blocker`, `message`, `upgrade_url`."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "`not_found`, or `contact_deleted` (it can be restored with `contact.restore`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/crmstore/log:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreReadLog
+      summary: Read one CRM log (activities, messages, tasks, suppression, global_suppression) after a sequence number.
+      description: |
+        Free, read-only. Rows come in `seq` order; read again from `next_since_seq` (a row may come twice, never be
+        missed). Rows of a contact past the plan's cap are trimmed.
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+        - { name: log, in: query, required: true, schema: { type: string, enum: [activities, messages, tasks, suppression, global_suppression] } }
+        - { name: since_seq, in: query, required: false, schema: { type: integer, default: -1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 500 } }
+        - { name: contact_id, in: query, required: false, schema: { type: string }, description: "Only this contact's rows (not for `suppression`)." }
+      responses:
+        '200':
+          description: "`{object: list, client, log, data: [{row, wc_node?, wc_by?, locked?}], next_since_seq, has_more}`."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/changes:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreChanges
+      summary: Contacts written since a cursor (id, wc_rev, updated_at), for refreshing a local cache.
+      description: |
+        Free, read-only. Without `since` every contact is listed once (a first sync), then the feed. A contact may
+        come twice: compare `wc_rev`. `docs=1` adds the full record as the other reads serve it.
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+        - { name: since, in: query, required: false, schema: { type: string }, description: "`next` of the previous page. An invalid value answers 400." }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 500 } }
+        - { name: docs, in: query, required: false, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200':
+          description: "`{object: list, client, data: [{id, wc_rev, updated_at, merged_into?, locked?}], next, has_more, lock?}`."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/config:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreConfig
+      summary: Read the client's pipelines, segments and deals.
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+      responses:
+        '200':
+          description: The configuration. A client without a CRM yet answers the defaults and no deals.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object: { type: string, example: crmstore_config }
+                  client: { type: string }
+                  pipelines: { type: object, additionalProperties: true }
+                  segments: { type: object, additionalProperties: true }
+                  deals: { type: array, items: { type: object, additionalProperties: true } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/call:
+    post:
+      tags: [CRM store]
+      operationId: crmstoreCall
+      summary: Run one CRM write (add contact, log activity, add task, create/move deal, tag, suppress, merge, ...) on the online CRM. Optional idempotency key.
+      description: |
+        Free. `fn` names the write and `args` are its arguments (object). With `key` (8-80 letters, digits, `-`, `_`)
+        a repeated call returns the first answer with `replayed: true`; a call still running answers 409 `busy`.
+        The answer is `{object: crmstore_call, fn, result | error, touched, lock?}`; a failure of the write itself
+        comes back in `error` with status 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrmStoreCallRequest' }
+      responses:
+        '200':
+          description: The call answer.
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "`busy` (same `key` still running) or `client_deleted`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/crmstore/resolve:
+    post:
+      tags: [CRM store]
+      operationId: crmstoreResolve
+      summary: Find which contact holds each identity (email, phone, social), a merged one resolved to its survivor. Returns ids only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client, identities]
+              properties:
+                client: { $ref: '#/components/schemas/CrmClientSlug' }
+                identities:
+                  type: array
+                  maxItems: 50
+                  items: { type: array, minItems: 2, maxItems: 2, items: { type: string, maxLength: 2048 }, description: "`[kind, value]`." }
+      responses:
+        '200':
+          description: "`{object: list, client, data: [{kind, value, contact_id, deleted}]}`; unknown identities are left out. Nothing else about the person is returned."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/crmstore/lock_status:
+    get:
+      tags: [CRM store]
+      operationId: crmstoreLockStatus
+      summary: The plan's contact cap numbers for a client (locked, unlocked, approaching, upgrade info).
+      parameters:
+        - { name: client, in: query, required: true, schema: { $ref: '#/components/schemas/CrmClientSlug' } }
+        - { name: since, in: query, required: false, schema: { type: string }, description: "Adds `leads_since` counts from this time." }
+        - { name: ids, in: query, required: false, schema: { type: string, enum: ['1', 'true'] }, description: "Adds `locked_ids`." }
+      responses:
+        '200':
+          description: "`{object: solo_contact_lock_status, client, tier, max_contacts, lockable, unlocked, locked, open_slots_used_by_exempt, approaching_ratio, approaching, upgrade_url, next_tier?, leads_by_temperature, leads_since?, locked_ids?}`."
+          headers: *commonHeaders
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/up/{sub}:
+    parameters:
+      - { name: sub, in: path, required: true, allowReserved: true, schema: { type: string }, description: "The upload-post path after `/api`, slashes kept (e.g. `uploadposts/comments`, `uploadposts/users`, `usage`).", example: uploadposts/comments }
+    get:
+      tags: [Social API]
+      operationId: socialApiGet
+      summary: Upload-post compatible read call (comments, DMs, AutoDM status, page reads, profiles). Same path, query and response as upload-post; free in credits.
+      description: |
+        Free in credits. Every upload-post endpoint that belongs to one profile is available here with the same
+        path, query, body and response; only the base URL changes (`https://widecast.ai/app/dashboard/v1/up`
+        instead of `https://api.upload-post.com/api`). Send the WideCast key as `Authorization: Bearer wc_live_...`
+        (`Authorization: Apikey wc_live_...` also works).
+
+        - Leave `user` / `profile_username` / `profile` out to act on the account's main profile. A channel
+          group's profile is `<main profile>_<n>`. `GET /v1/up/uploadposts/users` lists the account's own
+          profiles. A profile of another account answers 403 `widecast_profile_not_allowed`.
+        - `GET /v1/up/usage` returns the plan, `per_minute_limit`, `daily_writes_limit`, `daily_writes_used`,
+          `daily_writes_remaining` and `resets_at`.
+        - Not available (403 `widecast_endpoint_not_open`): connecting or removing accounts and profiles,
+          webhooks, teams, approvals, phone numbers, TikTok Ads, Telegram payments, uploads and scheduling
+          (publish with `POST /v1/publish`), and lists that span every account.
+        - Limits follow the WideCast plan: 429 `widecast_rate_limited` or `widecast_daily_limit` with `Retry-After`.
+        - Errors added by WideCast use upload-post's shape `{success:false, error, error_code}`.
+        Send a normal `User-Agent` header.
+      responses:
+        '200':
+          description: The upload-post response, passed through unchanged. Status code and body come from upload-post.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: "`widecast_profile_not_allowed` (with `allowed_profiles`) or `widecast_endpoint_not_open`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+        '404':
+          description: "`widecast_endpoint_not_found` or `widecast_not_found`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+        '429':
+          description: "`widecast_rate_limited` or `widecast_daily_limit` (WideCast), or an upload-post / platform limit passed through. `Retry-After` when given."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+        '502':
+          description: "`widecast_upstream_unavailable`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+    post:
+      tags: [Social API]
+      operationId: socialApiPost
+      summary: Upload-post compatible write call (comment, reply, DM, AutoDM start/stop). Body JSON or multipart, same as upload-post.
+      description: |
+        Same mirror as the GET. Body is JSON, `multipart/form-data` or `application/x-www-form-urlencoded`
+        (415 `widecast_unsupported_body` otherwise). Writes count toward the plan's daily limit.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+          multipart/form-data:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: The upload-post response, passed through unchanged.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: "`widecast_profile_not_allowed` or `widecast_endpoint_not_open`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+        '415':
+          description: "`widecast_unsupported_body`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+        '429':
+          description: "`widecast_rate_limited`, `widecast_daily_limit` or a passed-through limit."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+    put:
+      tags: [Social API]
+      operationId: socialApiPut
+      summary: Upload-post compatible PUT call. Same path, body and response as upload-post.
+      description: Same mirror as the GET; the method is passed through to upload-post.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: The upload-post response, passed through unchanged.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Social API]
+      operationId: socialApiPatch
+      summary: Upload-post compatible PATCH call. Same path, body and response as upload-post.
+      description: Same mirror as the GET; the method is passed through to upload-post.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: The upload-post response, passed through unchanged.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Social API]
+      operationId: socialApiDelete
+      summary: Upload-post compatible DELETE call (e.g. delete a comment, delete an AutoDM monitor).
+      description: Same mirror as the GET; the method is passed through to upload-post.
+      responses:
+        '200':
+          description: The upload-post response, passed through unchanged.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "`widecast_not_found` (an AutoDM monitor or rule of another account) or `widecast_endpoint_not_found`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialApiError' }
+
+  # ---------------------------------------------------------------- Email tracking
+
   /v1/videos:
     get:
       tags: [Library]
@@ -2247,6 +3155,8 @@ paths:
       description: Synchronous, read-only, free. Returns recent videos/scripts (20 per page).
       parameters:
         - { name: from_record, in: query, required: false, schema: { type: integer, default: 0 } }
+        - { name: reconcile, in: query, required: false, schema: { type: boolean, default: false }, description: "`1`, `true` or `yes`: before answering, fill in the post id / URL of any platform that is still pending, from the publish history. Slower; default off (the answer then reads what is stored)." }
+        - { name: engagement, in: query, required: false, schema: { type: boolean, default: false }, description: "`1`, `true` or `yes`: also refresh each post's engagement numbers (implies `reconcile`). Slower; default off." }
       responses:
         '200':
           description: A page of recent videos.
@@ -2266,6 +3176,7 @@ paths:
                         title: { type: string }
                         language: { type: string }
                         created_at: { type: string, format: date-time }
+                        published: { type: object, additionalProperties: true, description: "Where this video was published, per platform (post id / URL / status; metrics when `engagement` is on)." }
                   total_count: { type: integer }
                   from_record: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -11782,10 +12693,37 @@ components:
             `video`, `photos[]`, `async_upload`, `scheduled_date`, `timezone`,
             `thumbnail_url`, …) and unknown keys are ignored and listed in the
             response `warnings` (`setting_ignored`).
+
+            Page per post: `facebook.facebook_page_id`,
+            `linkedin.target_linkedin_page_id` (`"personal"` or `""` =
+            the personal profile), `pinterest.pinterest_board_id` and
+            `google_business.gbp_location_id` in `platform_settings`
+            name the Page, board or location of THIS post; one connected
+            login reaches every one it manages. When that login manages
+            two or more, name one on EVERY call: without it the platform
+            is skipped with `<platform>_page_required`
+            (`pinterest_board_…`, `google_business_location_…`) and
+            `page_choices:{platform:[{id,name}]}` lists them (the saved
+            one is not used for API calls). With exactly one, it is used
+            and remembered. The id must be one the login manages:
+            otherwise the platform is skipped with `…_not_managed` (and
+            `page_choices`), or `…_unverified` when WideCast cannot read
+            the login's list and the id is not the group's saved one.
+            Nothing is ever posted to another Page, and every upload
+            names its Page explicitly. Use an id exactly as
+            `page_choices` gives it (for Facebook the classic numeric
+            Page id). The answer's `pages:{platform:{id,name,source}}`
+            names where each platform posts (`source`: `this_post`,
+            `saved`, `only_one`, `personal`). When every platform is
+            skipped the answer is 400 with that `error.code` and
+            `error.details:{skipped:[{platform,code,reason}],
+            page_choices?}`. `GET /v1/status/{id}` →
+            `result.posts[].page_id` = the Facebook Page the post landed
+            on (read from its `post_url`).
           additionalProperties:
             type: object
             additionalProperties: true
-          example: { facebook: { facebook_media_type: VIDEO } }
+          example: { facebook: { facebook_media_type: VIDEO, facebook_page_id: "104857600000001" } }
 
     ChannelGroup:
       type: object
@@ -11862,6 +12800,341 @@ components:
           description: "REQUIRED. The new destination: a full http:// or https:// URL. SDK constant `SHORT_LINK_URL_MAX_CHARS`."
           example: "https://example.com/autumn-collection"
 
+    SocialApiError:
+      type: object
+      description: Error shape added by WideCast on /v1/up (upload-post's own shape).
+      properties:
+        success: { type: boolean, example: false }
+        error: { type: string }
+        error_code: { type: string, example: widecast_endpoint_not_open }
+        allowed_profiles: { type: array, items: { type: string }, description: "Present with `widecast_profile_not_allowed`." }
+      additionalProperties: true
+    TrackEvent:
+      type: object
+      properties:
+        seq: { type: integer }
+        kind: { type: string, description: "open | click | unsub" }
+        m: { type: string, description: "The message reference (`msg_ref`)." }
+        ts: { type: integer }
+        ua_hash: { type: string }
+        ip_hash: { type: string }
+        u: { type: string, description: "Clicked target URL (click events)." }
+    TrackEvents:
+      type: object
+      properties:
+        object: { type: string, example: track.events }
+        boot_id: { type: string }
+        restarted: { type: boolean }
+        cursor: { type: integer, description: "Send as `since` next time." }
+        count: { type: integer }
+        events: { type: array, items: { $ref: '#/components/schemas/TrackEvent' } }
+        ring_cap: { type: integer }
+    TrackSecret:
+      type: object
+      properties:
+        object: { type: string, example: track.secret }
+        company_id: { type: string }
+        secret: { type: string, description: "Signing secret; it works like an API key." }
+        base_url: { type: string }
+    TrackMintRequest:
+      type: object
+      required: [msg_ref]
+      properties:
+        msg_ref: { type: string, maxLength: 64, description: "Your reference for the message (cut at 64 characters)." }
+        links: { type: array, items: { type: string }, description: "http(s) links to wrap for click tracking." }
+        want_open: { type: boolean, default: true }
+        want_unsub: { type: boolean, default: true }
+    TrackMint:
+      type: object
+      properties:
+        msg_ref: { type: string }
+        open_url: { type: string }
+        unsub_url: { type: string }
+        click_urls:
+          type: array
+          items:
+            type: object
+            properties:
+              target: { type: string }
+              url: { type: string }
+
+    MagnetDomainRequest:
+      type: object
+      required: [host]
+      properties:
+        host: { type: string, description: "`value.<domain>`; with `mode: email` a plain domain." }
+        action: { type: string, enum: [release], description: "`release` disconnects the host." }
+        business_name: { type: string, maxLength: 80, description: "Required on first connect." }
+        reply_to: { type: string, description: "Reply-to email address." }
+        client_slug: { type: string, maxLength: 80 }
+        language: { type: string, enum: [en, vi] }
+        mode: { type: string, enum: [page, email], description: "`email` = a sender-only domain, no page." }
+    MagnetDomain:
+      type: object
+      properties:
+        object: { type: string, example: magnet.domain }
+        host: { type: string }
+        status: { type: string, description: "pending | verifying | wrong_record | ready | released" }
+        serving: { type: boolean }
+        mode: { type: string, enum: [page, email] }
+        sending: { type: boolean }
+        page: { type: object, additionalProperties: true, description: "hostname, certificate, edge, errors, recreated." }
+        email: { type: object, properties: { verification: { type: string }, dkim: { type: string } } }
+        records: { type: array, items: { type: object, additionalProperties: true }, description: "DNS records to add and their check state." }
+        auto_dns: { type: boolean }
+        warnings: { type: array, items: { type: string } }
+        business_name: { type: string }
+        reply_to: { type: string }
+        language: { type: string }
+        check_url: { type: string }
+        ready_at: { type: [integer, 'null'] }
+        mail_ready_at: { type: [integer, 'null'] }
+      additionalProperties: true
+    MagnetAsk:
+      type: object
+      required: [question, options]
+      properties:
+        key: { type: string, maxLength: 32 }
+        question: { type: string, maxLength: 140 }
+        options: { type: array, minItems: 2, maxItems: 5, items: { type: string, maxLength: 80 } }
+    MagnetDelivery:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [video, document] }
+        topic_id: { type: string, description: "`video`: a finished video of the account." }
+        file_key: { type: string, description: "`document`: from `POST /v1/magnet/file`." }
+        filename: { type: string, maxLength: 120 }
+    MagnetUpsertRequest:
+      type: object
+      required: [host, slug]
+      properties:
+        host: { type: string, description: "A connected `value.<domain>` host." }
+        slug: { type: string, maxLength: 60, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        magnet_id: { type: string, pattern: '^mg_[0-9a-f]{12}$', description: "Pass to edit an existing magnet." }
+        title: { type: string, maxLength: 120, description: "Required when creating." }
+        promise: { type: string, maxLength: 300 }
+        language: { type: string, enum: [en, vi] }
+        asks: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/MagnetAsk' }, description: "At most two questions besides the email." }
+        cover_url: { type: string, description: "https URL." }
+        delivery: { $ref: '#/components/schemas/MagnetDelivery' }
+        status: { type: string, enum: [draft, live, paused, retired], default: draft }
+    Magnet:
+      type: object
+      properties:
+        object: { type: string, example: magnet }
+        magnet_id: { type: string }
+        host: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        promise: { type: string }
+        language: { type: string }
+        asks: { type: array, items: { $ref: '#/components/schemas/MagnetAsk' } }
+        cover_url: { type: string }
+        delivery: { $ref: '#/components/schemas/MagnetDelivery' }
+        status: { type: string, enum: [draft, live, paused, retired] }
+        codes: { type: array, items: { type: string } }
+        moved_to: { type: [string, 'null'] }
+        creation_time: { type: integer }
+        update_time: { type: integer }
+        page_url: { type: string }
+        preview_url: { type: string }
+    MagnetList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        data: { type: array, items: { $ref: '#/components/schemas/Magnet' } }
+    MagnetCodes:
+      type: object
+      properties:
+        object: { type: string, example: magnet.codes }
+        magnet_id: { type: string }
+        codes:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              url: { type: string }
+    MagnetUpload:
+      type: object
+      properties:
+        object: { type: string, example: magnet.upload }
+        file_key: { type: string }
+        content_type: { type: string }
+        method: { type: string, example: PUT }
+        upload_url: { type: string }
+        expires_in: { type: integer }
+    MagnetCapture:
+      type: object
+      description: One email left on a page. Personal data.
+      properties:
+        capture_id: { type: string }
+        magnet_id: { type: string }
+        host: { type: string }
+        slug: { type: string }
+        code: { type: string }
+        email: { type: string }
+        captured_at: { type: integer }
+        last_submit_at: { type: integer }
+        delivered: { type: boolean }
+        delivered_at: { type: integer }
+        suppressed: { type: boolean }
+        opened_at: { type: integer }
+        preview: { type: boolean }
+        submits: { type: integer }
+        answers: { type: object, additionalProperties: true }
+        embed: { type: boolean, description: "Embed captures also carry client_slug, page_url, page_title, embed_type, mail, mail_note, verified_at." }
+      additionalProperties: true
+    MagnetCaptureList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        data: { type: array, items: { $ref: '#/components/schemas/MagnetCapture' } }
+        count: { type: integer }
+    MagnetStatsList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              magnet_id: { type: string }
+              day: { type: integer, description: "YYYYMMDD" }
+              code: { type: string }
+              views: { type: integer }
+              captures: { type: integer }
+              delivered: { type: integer }
+              opened: { type: integer }
+              suppressed: { type: integer }
+              repeats: { type: integer }
+    MagnetEmbedSecret:
+      type: object
+      properties:
+        object: { type: string, example: magnet.embed_secret }
+        account: { type: string }
+        key_version: { type: integer }
+        secret: { type: string, description: "The embed signing secret; it works like an API key." }
+        key_prefix: { type: string }
+    MagnetEmbedPageList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              magnet_id: { type: string }
+              page_url: { type: string }
+              page_host: { type: string }
+              page_title: { type: string }
+              client_slug: { type: string }
+              last_code: { type: string }
+              first_seen: { type: integer }
+              last_seen: { type: integer }
+    MagnetLink:
+      type: object
+      required: [magnet_id]
+      properties:
+        magnet_id: { type: string, pattern: '^mg_[0-9a-f]{12}$' }
+        part_of: { type: string, description: "Root magnet id; empty = split." }
+        name: { type: string, maxLength: 120 }
+        linked_at: { type: string, format: date-time, description: "UTC ISO time of the join or split; the newer one wins." }
+        language: { type: string }
+        hidden: { type: boolean }
+    MagnetLinksRequest:
+      type: object
+      required: [client, links]
+      properties:
+        client: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,63}$' }
+        links: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/MagnetLink' } }
+    MagnetLinkList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        client: { type: string }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              magnet_id: { type: string }
+              part_of: { type: string }
+              name: { type: string }
+              linked_at: { type: string }
+              language: { type: string }
+              update_time: { type: integer }
+              hidden: { type: boolean }
+
+    CrmClientSlug:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+      description: The client's lowercase slug.
+    CrmStoreImportRequest:
+      type: object
+      required: [client]
+      properties:
+        client: { $ref: '#/components/schemas/CrmClientSlug' }
+        contacts: { type: array, items: { type: object, additionalProperties: true } }
+        deals: { type: array, items: { type: object, additionalProperties: true } }
+        activities: { type: array, items: { type: object, additionalProperties: true } }
+        messages: { type: array, items: { type: object, additionalProperties: true } }
+        tasks: { type: array, items: { type: object, additionalProperties: true } }
+        suppression: { type: array, items: { type: object, additionalProperties: true } }
+        global_suppression: { type: array, items: { type: object, additionalProperties: true } }
+        pipelines: { type: object, additionalProperties: true }
+        segments: { type: object, additionalProperties: true }
+    CrmStoreImportResult:
+      type: object
+      properties:
+        object: { type: string, example: crmstore_import }
+        client: { type: string }
+        contacts: { type: object, properties: { created: { type: integer }, merged: { type: integer }, unchanged: { type: integer }, unioned: { type: integer }, tombstones: { type: integer }, kept_apart: { type: integer } } }
+        deals: { type: object, properties: { created: { type: integer }, kept: { type: integer } } }
+        pipelines: { type: string, enum: [replaced_defaults, kept] }
+        segments: { type: object, properties: { added: { type: integer } } }
+      additionalProperties: true
+    CrmStoreOpRequest:
+      type: object
+      required: [client, op, args]
+      properties:
+        client: { $ref: '#/components/schemas/CrmClientSlug' }
+        op:
+          type: string
+          enum: [contact.upsert, contact.get, contact.find, contact.update, contact.tags, contact.stage, note.add, activity.log, task.create, task.complete, deal.upsert, enroll, contact.delete, contact.restore]
+        args: { type: object, additionalProperties: true }
+        if_rev: { type: [string, integer], description: "The `wc_rev` you read. Only with contact.stage / tags / update / delete / restore." }
+    CrmStoreCallRequest:
+      type: object
+      required: [client, fn, args]
+      properties:
+        client: { $ref: '#/components/schemas/CrmClientSlug' }
+        fn:
+          type: string
+          enum: [add_contact, set_contact, merge, note_duplicate_suspects, clear_duplicate_suspect, consolidate_on_discovery, log_activity, add_task, add_task_full, complete_task, close_tasks, create_deal, move_deal, update_deal, tag_contact, suppress_add, suppress_contact, enrich_write, guard_mark, apply_rules, set_pipelines, set_segment, capture_lead, delete_contact, restore_contact, append_log, put_record]
+        args: { type: object, additionalProperties: true }
+        key: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$', description: "Idempotency key." }
+    CrmStoreContactList:
+      type: object
+      properties:
+        object: { type: string, example: list }
+        client: { type: string }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              wc_rev: { type: string }
+              locked: { type: boolean }
+              doc: { type: object, additionalProperties: true }
+              wc_nodes: { type: array, items: { type: string } }
+        has_more: { type: boolean }
+        next_cursor: { type: string }
+        lock: { type: object, additionalProperties: true }
     PublishResponse:
       type: object
       description: |
@@ -11889,7 +13162,41 @@ components:
         skipped:
           type: array
           items: { type: string }
-          description: Platforms skipped (not connected / missing required config).
+          description: |
+            Platforms skipped, each as `platform (reason)`: not connected,
+            disconnected, or a required Page / board / location missing. When
+            the login manages several, the reason lists them by name and id.
+        pages:
+          type: object
+          description: |
+            Where each Page-based platform posts (facebook, linkedin, pinterest,
+            google_business), as `{platform: {id, name, source}}`. `source`:
+            `this_post` (sent in `platform_settings`), `saved` (the channel
+            group's settings; UI callers), `only_one` (the login's only Page,
+            board or location, now remembered) or `personal` (LinkedIn's
+            personal profile). Every upload names this id explicitly.
+          additionalProperties:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              source: { type: string, enum: [this_post, saved, only_one, personal] }
+          example: { facebook: { id: "104857600000001", name: "Acme Homes", source: saved } }
+        page_choices:
+          type: object
+          description: |
+            Present when a platform was skipped for its Page (`<platform>_page_required`:
+            the login manages two or more and the call named none;
+            `…_not_managed`: the id is not one of them): `{platform: [{id, name}]}`.
+            Send the chosen id in `platform_settings` (e.g.
+            `facebook.facebook_page_id`) to post there.
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              properties:
+                id: { type: string }
+                name: { type: string }
         channel_group:
           type: integer
           description: Channel group the post was dispatched through (0 = primary).

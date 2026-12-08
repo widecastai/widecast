@@ -8,11 +8,11 @@ The goal of the AI video editor is to audit each scene for the things WideCast c
 
 ---
 
-## 🛑 HOW TO USE — open a module before you do its step
+## How to use: each step has its module
 
-This file is an INDEX, not the manual. **Opening a module is a REQUIRED ACTION** — when you reach a step, you MUST load the module named for it BEFORE doing that step, every time, even if you think you remember it.
+This file is an index, not the manual. The rules of each step are in the module named for it, so a step is done with its module open, also when the step comes round again.
 
-### Two transports — both ALWAYS LIVE, never cached
+### Two transports, both served live
 
 - **MCP transport** (Claude/ChatGPT/Codex MCP servers, plain HTTP) — call `widecast_get_editing_skill(module='<id>')` where `<id>` is the path without `.md`. Examples: `widecast_get_editing_skill(module='ai_video_editor/01_critical_rules')`, `widecast_get_editing_skill(module='ai_video_editor/10_mechanics')`. First call (no `module`) returns this SKILL.md + live `available_modules[]` index. Server emits `Cache-Control: no-store`; `/app/*` bypasses Cloudflare. If a call returns 404 `module_not_found`, recall with no args to refresh the index.
 - **Anthropic Skill upload transport** (`video-editing.zip` mounted locally) — use the host's local `Read` tool with the path relative to skill root: `Read("ai_video_editor/01_critical_rules.md")`.
