@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>WideCast: checkout</title>
+<link rel="icon" href="https://widecast.ai/favicon.ico">
+<link rel="stylesheet" href="/home/site.css">
+<style>
+.pay { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.pay-top { padding: 18px 0; } .pay-top a { display: inline-flex; min-height: 44px; align-items: center; text-decoration: none; font-weight: 600; }
+.pay-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 18vh; }
+.pay-main h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); line-height: 1.2; margin: 0 0 10px; }
+.pay-main p { color: var(--mute); margin: 0 0 24px; max-width: 44ch; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="pay">
+  <div class="pay-top"><div class="wrap"><a id="back" href="/#pricing"></a></div></div>
+  <main class="pay-main wrap" aria-live="polite"><h1 id="h"></h1><p id="p"></p><button id="b" class="btn" type="button" style="border:0;cursor:pointer" hidden></button></main>
+</div>
+<script>
+// The payment step of the pricing (owner, 2026-12-15): /pay.html?plan=starter|consistent|dominant[&lang=vi],
+// and ?plan=system-basic|system-complete|system-optimized[&lang=vi|es] from /system/ (they turn on Dominant: wc_system.py).
+// Not signed in: the Wizard's sign-in (?buy=<plan>), which comes back here. Signed in on Free: straight to Stripe.
+// An account that already has a plan never gets a second subscription: it goes to its billing page instead.
+(function () {
+  // The live prices on sale (plan_prices.json); the payment server refuses any other.
+  var PLANS = {
+    starter: { name: 'Starter', usd: 20, price: 'price_1UigZPCQQ9Q3bepzRVO1pDUc' },
+    consistent: { name: 'Consistent', usd: 100, price: 'price_1UigZQCQQ9Q3bepzVwLlxy6K' },
+    dominant: { name: 'Dominant', usd: 200, price: 'price_1UigZQCQQ9Q3bepzs50H637M' },
+    // sold through a Stripe payment link; client_reference_id tells the payment server which account to turn on
+    'system-basic': { name: 'WideCast System Basic', usd: 190, link: 'https://buy.stripe.com/bJecN4fVr1kGggYbz904800' },
+    'system-complete': { name: 'WideCast System Complete', usd: 370, link: 'https://buy.stripe.com/8x27sK24BbZk9SA32D04801' },
+    'system-optimized': { name: 'WideCast System Optimized', usd: 550, link: 'https://buy.stripe.com/14A9ASgZv7J46Go7iT04802' }
+  };
+  var T = {
+    en: { back: '← Back to plans', go: 'Opening secure checkout…', line: '{n}, ${u}/month', has: 'You already have a plan.', hasP: 'Change it or update your card on your billing page.',
+      manage: 'Open my billing page', fail: 'Checkout did not open.', failP: 'You have not been charged. Please try again.', retry: 'Try again',
+      noBill: 'Your billing page did not open. Please try again in a minute.', none: 'Choose a plan first.', plans: 'See the plans',
+      two: 'You already have a WideCast plan.', twoP: 'Continue only if you have not paid for WideCast System yet. It is a separate monthly payment.', next: 'Continue to payment' },
+    vi: { back: '← Xem lại các gói', go: 'Đang mở trang thanh toán…', line: 'Gói {n}, ${u}/tháng', has: 'Bạn đang có gói rồi.', hasP: 'Đổi gói hoặc đổi thẻ ở trang quản lý thanh toán.',
+      manage: 'Mở trang quản lý thanh toán', fail: 'Chưa mở được trang thanh toán.', failP: 'Bạn chưa bị trừ tiền. Vui lòng thử lại.', retry: 'Thử lại',
+      noBill: 'Chưa mở được trang quản lý thanh toán. Vui lòng thử lại sau ít phút.', none: 'Hãy chọn một gói trước.', plans: 'Xem các gói',
+      two: 'Bạn đang có một gói WideCast.', twoP: 'Chỉ tiếp tục nếu bạn chưa trả tiền cho WideCast System. Đây là khoản trả hàng tháng riêng.', next: 'Tiếp tục thanh toán' },
+    es: { back: '← Volver a los planes', go: 'Abriendo el pago seguro…', line: '{n}, ${u}/mes', fail: 'No se pudo abrir el pago.', failP: 'No se le ha cobrado nada. Inténtelo de nuevo.', retry: 'Reintentar',
+      none: 'Primero elija un plan.', plans: 'Ver los planes', two: 'Usted ya tiene un plan de WideCast.', twoP: 'Continúe solo si aún no ha pagado WideCast System. Es un pago mensual aparte.', next: 'Continuar al pago' }
+  };
+  function ls(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  var q = new URLSearchParams(location.search), key = q.get('plan') || '', plan = Object.prototype.hasOwnProperty.call(PLANS, key) ? PLANS[key] : null;
+  // the language survives the sign-in in this tab
+  var lang = q.get('lang') === 'vi' || (q.get('lang') === 'es' && plan && plan.link) ? q.get('lang') : '';
+  try { if (lang) sessionStorage.setItem('wc_pay_lang', lang); else if (!document.referrer || document.referrer.indexOf('/wizard.html') > 0) lang = sessionStorage.getItem('wc_pay_lang') || ''; } catch (e) { /* storage blocked */ }
+  lang = lang === 'vi' || (lang === 'es' && plan && plan.link) ? lang : 'en';
+  var w = T[lang], $ = function (id) { return document.getElementById(id); }, home = plan && plan.link ? '/system/' + (lang === 'en' ? '' : '?lang=' + lang) + '#s5' : lang === 'vi' ? '/vi#pricing' : '/#pricing';
+  document.documentElement.lang = lang;
+  $('back').textContent = w.back; $('back').href = home;
+  function show(h, p, label, fn) {
+    $('h').textContent = h; $('p').textContent = p || ''; $('b').hidden = !label;
+    if (label) { $('b').textContent = label; $('b').disabled = false; $('b').onclick = fn; }
+  }
+  if (!plan) { show(w.none, '', w.plans, function () { location.href = home; }); return; }
+  var me = { company_id: ls('company_id'), user_email: ls('google_auth_email'), user_token: ls('google_auth_token') };
+  function signIn() { location.replace('/wizard.html?buy=' + key + (lang === 'vi' ? '&lang=vi' : '')); } // the sign-in screen speaks the buyer's language (it knows en|vi)
+  function post(path, extra) {
+    var body = {}, k; for (k in me) body[k] = me[k]; for (k in extra || {}) body[k] = extra[k];
+    return fetch('/app/dashboard' + path, { method: 'POST', cache: 'no-store', credentials: 'same-origin', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', 'X-WideCast-Company': me.company_id, 'X-WideCast-User-Email': me.user_email, 'X-WideCast-User-Token': me.user_token } })
+      .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { return { status: r.status, ok: r.ok, data: d || {} }; }); });
+  }
+  function stripeUrl(d) {                        // only a Stripe address is opened
+    var found = ''; ['payment_url', 'url', 'subscription_url', 'portal_url'].forEach(function (k) { if (!found && typeof d[k] === 'string' && /^https:\/\/[a-z]+\.stripe\.com\//.test(d[k])) found = d[k]; });
+    return found;
+  }
+  function failed() { show(w.fail, w.failP, w.retry, run); }
+  function billing() {
+    $('b').disabled = true;
+    post('/manage_subscription', { current_url: 'https://widecast.ai' + home }).then(function (r) {
+      var u = r.ok && stripeUrl(r.data); if (u) { location.replace(u); return; } show(w.has, w.noBill, w.manage, billing);
+    }, function () { show(w.has, w.noBill, w.manage, billing); });
+  }
+  function toLink() { location.replace(plan.link + '?client_reference_id=' + encodeURIComponent(me.company_id) + '&locale=' + lang); }
+  function run() {
+    if (!me.company_id || !me.user_email || !me.user_token) { signIn(); return; }
+    show(w.go, w.line.replace('{n}', plan.name).replace('{u}', plan.usd));
+    post('/solo/plan/state').then(function (st) {
+      if (st.status === 401) { signIn(); return; }
+      if (!st.ok || typeof st.data.connect !== 'boolean') { failed(); return; }        // unknown plan: never risk a second charge
+      if (plan.link) { if (st.data.connect) show(w.two, w.twoP, w.next, toLink); else toLink(); return; }
+      if (st.data.connect) { show(w.has, w.hasP, w.manage, billing); return; }
+      return post('/do_subscription', { price_id: plan.price }).then(function (r) {
+        var u = r.ok && stripeUrl(r.data); if (u) location.replace(u); else failed();
+      });
+    }).catch(failed);
+  }
+  run();
+})();
+</script>
+</body>
+</html>

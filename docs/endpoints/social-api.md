@@ -34,11 +34,18 @@ Everything after the base URL stays the same: `/uploadposts/comments`, `/uploadp
 ## Read comments on a post
 
 ```bash
-curl -sS "https://widecast.ai/app/dashboard/v1/up/uploadposts/comments?platform=facebook&post_id=123456789_987654321" \
+curl -sS "https://widecast.ai/app/dashboard/v1/up/uploadposts/comments?platform=facebook&post_id=123456789_987654321&order=newest" \
   -H "Authorization: Bearer wc_live_REPLACE_ME"
 ```
 
-Add `comment_id=<id>` to list the replies under one comment, `limit` and `after` to page.
+One answer holds at most 50 comments. `order=newest` lists them newest first; without it Facebook's own order applies, which is by relevance, so a new comment can sit on any page. While `pagination.has_next` is true, send `pagination.next_cursor` as `after` (with `order=newest` again) for the next page. Add `comment_id=<id>` to list the replies under one comment.
+
+| Field added by `order=newest` | Meaning |
+|---|---|
+| `complete` | `true`: the newest comments of the whole post. `false`: the post has more comments than one call reads (1,000), so a newer one may be missing. |
+| `comments_read` | How many comments were read and sorted. |
+
+On a post that large, when its Facebook Page is connected under `/v1/meta`, the list comes straight from Facebook, and `from` (the commenter's name) can be missing. Instagram and Threads already list newest first.
 
 ## Reply to one comment
 

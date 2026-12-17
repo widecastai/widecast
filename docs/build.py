@@ -919,6 +919,11 @@ def _chatgpt_actions_spec(spec: dict) -> dict:
 
     for path in list(a.get("paths", {}).keys()):
         ops = a["paths"][path]
+        # 1b) drop paths with their own `servers` (the /brain routes live at the site root): the importer keeps
+        #     only the one server above, so it would call them at the wrong address (2026-12-13)
+        if ops.get("servers"):
+            del a["paths"][path]
+            continue
         # 2) drop the self-referential spec paths (/openapi.json, /openapi.yaml):
         #    their `{type: object}`/`{type: string}` responses trip the importer.
         if any(isinstance(ops.get(m), dict) and "Spec" in (ops[m].get("tags") or [])

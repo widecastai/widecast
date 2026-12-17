@@ -145,11 +145,30 @@
 </table>
 <hr />
 <h2 id="read-comments-on-a-post">Read comments on a post</h2>
-<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-sS<span class="w"> </span><span class="s2">&quot;https://widecast.ai/app/dashboard/v1/up/uploadposts/comments?platform=facebook&amp;post_id=123456789_987654321&quot;</span><span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-sS<span class="w"> </span><span class="s2">&quot;https://widecast.ai/app/dashboard/v1/up/uploadposts/comments?platform=facebook&amp;post_id=123456789_987654321&amp;order=newest&quot;</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer wc_live_REPLACE_ME&quot;</span>
 </code></pre></div>
 
-<p>Add <code>comment_id=&lt;id&gt;</code> to list the replies under one comment, <code>limit</code> and <code>after</code> to page.</p>
+<p>One answer holds at most 50 comments. <code>order=newest</code> lists them newest first; without it Facebook's own order applies, which is by relevance, so a new comment can sit on any page. While <code>pagination.has_next</code> is true, send <code>pagination.next_cursor</code> as <code>after</code> (with <code>order=newest</code> again) for the next page. Add <code>comment_id=&lt;id&gt;</code> to list the replies under one comment.</p>
+<table>
+<thead>
+<tr>
+<th>Field added by <code>order=newest</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>complete</code></td>
+<td><code>true</code>: the newest comments of the whole post. <code>false</code>: the post has more comments than one call reads (1,000), so a newer one may be missing.</td>
+</tr>
+<tr>
+<td><code>comments_read</code></td>
+<td>How many comments were read and sorted.</td>
+</tr>
+</tbody>
+</table>
+<p>On a post that large, when its Facebook Page is connected under <code>/v1/meta</code>, the list comes straight from Facebook, and <code>from</code> (the commenter's name) can be missing. Instagram and Threads already list newest first.</p>
 <h2 id="reply-to-one-comment">Reply to one comment</h2>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-sS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">&quot;https://widecast.ai/app/dashboard/v1/up/uploadposts/comments/create&quot;</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-H<span class="w"> </span><span class="s2">&quot;Authorization: Bearer wc_live_REPLACE_ME&quot;</span><span class="w"> </span><span class="se">\</span>

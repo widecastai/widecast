@@ -134,7 +134,7 @@ This only applies to `source=text` (your verbatim script). For `idea`/`blog` the
 POST /v1/create_video
 Authorization: Bearer wc_live_REPLACE_ME   # required when key enforcement is on (401 otherwise)
 Content-Type: application/json
-Idempotency-Key: <uuid>                    # optional; read but not enforced in pilot
+Idempotency-Key: <uuid>                    # optional; the same key + body within 24 h answers with the first result
 
 {
   "source":          "text",                      // optional, default "text"

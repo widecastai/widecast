@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Facebook Pages · WideCast</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14161a;--mute:#5d6470;--line:#e3e6ea;--fb:#1877f2;--fb2:#0f63d6;--ok:#1a8f4a;--warn:#b25b00;--me:#e7f0ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+.top{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--ink);text-decoration:none;font-weight:600;padding:6px 10px;border-radius:8px;border:0;background:none}
+.back:hover{background:var(--bg)}
+.title{font-weight:700;font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pagepick{display:flex;align-items:center;gap:8px;max-width:45%}
+.pagepick img{width:28px;height:28px;border-radius:50%;flex:none}
+.pagepick select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;max-width:100%}
+.menu{position:relative}
+.menu>button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px}
+.menu ul{display:none;position:absolute;right:0;top:40px;list-style:none;margin:0;padding:6px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.1);min-width:220px}
+.menu.open ul{display:block}
+.menu li button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px}
+.menu li button:hover{background:var(--bg)}
+.tabs{display:flex;gap:4px;padding:8px 16px 0;background:var(--card);border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--fb);border-bottom-color:var(--fb)}
+main{height:calc(100% - 56px)}
+.withtabs main{height:calc(100% - 56px - 47px)}
+.center{max-width:560px;margin:8vh auto;padding:28px;background:var(--card);border-radius:16px;box-shadow:0 2px 12px rgba(0,0,0,.06);text-align:center}
+.center h1{font-size:22px;margin:0 0 10px}
+.center p{color:var(--mute);margin:0 0 20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:12px 20px;background:var(--fb);color:#fff;font-weight:700;text-decoration:none}
+.btn:hover{background:var(--fb2)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.55;cursor:default}
+.fbico{width:20px;height:20px}
+.inbox{display:grid;grid-template-columns:minmax(260px,32%) 1fr;height:100%}
+.list{overflow:auto;border-right:1px solid var(--line);background:var(--card)}
+.conv{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 16px}
+.conv:hover,.conv.on{background:#eef3fb}
+.conv b{display:block}
+.conv span{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.conv .unread{color:var(--fb);font-weight:700}
+.thread{display:flex;flex-direction:column;height:100%;min-width:0}
+.threadhead{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);font-weight:700}
+.msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:72%;padding:9px 13px;border-radius:16px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:var(--me);border-color:#cfe0ff}
+.msg small{display:block;color:var(--mute);font-size:12px;margin-top:3px}
+.compose{padding:10px 16px 14px;background:var(--card);border-top:1px solid var(--line)}
+.compose textarea{width:100%;min-height:58px;max-height:160px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px}
+.row{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
+.hint{color:var(--mute);font-size:13px}
+.toggle{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.empty{color:var(--mute);padding:24px;text-align:center}
+.posts{max-width:760px;margin:0 auto;padding:16px;overflow:auto;height:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
+.post p{margin:0 0 8px;white-space:pre-wrap}
+.post .meta{color:var(--mute);font-size:13px}
+.cmt{border-top:1px solid var(--line);padding:10px 0 4px}
+.cmt .who{font-weight:600}
+.cmt form{display:flex;gap:8px;margin-top:6px}
+.cmt input{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.stats{display:flex;gap:18px;color:var(--mute);font-size:14px;margin:0 0 12px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14161a;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:20;max-width:90%}
+.toast.bad{background:#a32020}
+.hide{display:none!important}
+.signin{display:flex;flex-direction:column;gap:10px;max-width:340px;margin:0 auto}
+.signin input{border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;text-align:center}
+.signin .err{color:#a32020;font-size:14px;min-height:1em}
+.link{border:0;background:none;color:var(--fb);padding:0;text-decoration:underline}
+@media (max-width:760px){
+  .inbox{grid-template-columns:1fr}
+  .inbox.reading .list{display:none}
+  .inbox:not(.reading) .thread{display:none}
+  .pagepick{max-width:55%}
+  .title{display:none}
+  .msg{max-width:86%}
+  .center{margin:6vh 12px;padding:22px 18px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="back" id="back" href="/wizard.html">&larr; <span id="backlbl">WideCast</span></a>
+  <div class="title" id="title">Facebook Pages</div>
+  <div class="pagepick hide" id="pagepick"><img id="pageimg" alt=""><select id="pagesel" aria-label="Facebook Page"></select></div>
+  <div class="menu hide" id="menu"><button id="menubtn" aria-haspopup="true" aria-label="More">&#8943;</button>
+    <ul><li><button id="mConnect">Connect another Page</button></li><li><button id="mRefresh">Refresh</button></li><li><button id="mDisconnect">Disconnect this Page</button></li></ul></div>
+</header>
+<nav class="tabs hide" id="tabs"><button id="tInbox" class="on">Messenger inbox</button><button id="tPosts">Posts</button></nav>
+<main id="main"><div class="empty">Loading&hellip;</div></main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var Q = new URLSearchParams(location.search);
+  var DEV = Q.get('dev') === '1';
+  var BASE = '/app/dashboard' + (DEV ? '2' : '');
+  var S = {pages: [], page: null, tab: 'inbox', convs: [], conv: null};
+  var $ = function (id) { return document.getElementById(id); };
+  var FB = '<svg class="fbico" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>';
+
+  function ls(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function session() {
+    var s = {company_id: ls('company_id'), user_email: ls('google_auth_email'), user_token: ls('google_auth_token')};
+    return s.company_id && s.user_email && s.user_token ? s : null;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function when(t) { try { return new Date(t).toLocaleString(); } catch (e) { return ''; } }
+  function toast(msg, bad) { var t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(function () { t.style.display = 'none'; }, 4200); }
+  function api(path, body) {
+    var s = session() || {};
+    var payload = Object.assign({}, body || {}, s);
+    return fetch(BASE + path, {method: 'POST', cache: 'no-store', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', 'X-WideCast-Company': s.company_id || '', 'X-WideCast-User-Email': s.user_email || '', 'X-WideCast-User-Token': s.user_token || ''},
+      body: JSON.stringify(payload)})
+      .then(function (r) { return r.json().catch(function () { return {success: false, error: {message: 'The server did not answer.'}}; }); })
+      .then(function (d) { if (!d || d.success === false) { var e = new Error((d && d.error && d.error.message) || 'Something went wrong.'); e.code = d && d.error && d.error.code; throw e; } return d; });
+  }
+
+  // Back goes where the person came from (a WideCast page), else the Wizard.
+  (function () {
+    var from = Q.get('from'), ref = document.referrer, b = $('back');
+    var dev = DEV ? '?dev=1' : '';
+    if (from === 'setup') { b.href = '/setup.html' + dev; $('backlbl').textContent = 'Back to Setup'; }
+    else if (ref && /^https:\/\/(www\.)?widecast\.ai\//.test(ref) && !/\/messenger|\/app\/|facebook\.com/.test(ref)) { b.href = ref; $('backlbl').textContent = 'Back'; }
+    else { b.href = '/wizard.html' + dev; $('backlbl').textContent = 'WideCast'; }
+  })();
+
+  function shell(on) {
+    ['pagepick', 'menu', 'tabs'].forEach(function (id) { $(id).classList.toggle('hide', !on); });
+    document.body.classList.toggle('withtabs', on);
+  }
+
+  // Sign in right here (same /check_user route and session keys as the Wizard), so the person lands back on
+  // this page signed in instead of being left in the Wizard. A new email gets a free account on first sign-in.
+  function checkUser(body) {
+    return fetch(BASE + '/check_user', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(Object.assign({user_location: ''}, body))})
+      .then(function (r) { return r.json().catch(function () { return {success: false}; }); });
+  }
+  function signIn(email) {
+    shell(false);
+    if (!email) {
+      $('main').innerHTML = '<div class="center"><h1>Sign in to WideCast</h1>' +
+        '<p>Enter your email. We will email you a 6-digit code. No account yet? One is created for you, free.</p>' +
+        '<form class="signin" id="sForm"><input id="sEmail" type="email" autocomplete="email" required placeholder="you@example.com" aria-label="Email">' +
+        '<button class="btn" id="sGo">Send code</button><div class="err" id="sErr" role="alert"></div></form></div>';
+      $('sEmail').focus();
+      $('sForm').onsubmit = function (ev) {
+        ev.preventDefault();
+        var em = $('sEmail').value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { $('sErr').textContent = 'Enter a valid email address.'; return; }
+        $('sGo').disabled = true; $('sErr').textContent = '';
+        checkUser({email: em}).then(function (d) {
+          if (d && d.success) return signIn(em);
+          $('sGo').disabled = false; $('sErr').textContent = (d && d.error_message) || 'Could not send the code. Try again.';
+        }).catch(function () { $('sGo').disabled = false; $('sErr').textContent = 'No connection. Try again.'; });
+      };
+      return;
+    }
+    $('main').innerHTML = '<div class="center"><h1>Enter your code</h1>' +
+      '<p>We sent a 6-digit code to <b>' + esc(email) + '</b>. It is valid for 10 minutes.</p>' +
+      '<form class="signin" id="sForm"><input id="sCode" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required placeholder="6-digit code" aria-label="6-digit code">' +
+      '<button class="btn" id="sGo">Sign in</button><div class="err" id="sErr" role="alert"></div></form>' +
+      '<p class="hint"><button class="link" id="sAgain">Send the code again</button> &middot; <button class="link" id="sOther">Use another email</button></p></div>';
+    $('sCode').focus();
+    $('sOther').onclick = function () { signIn(); };
+    $('sAgain').onclick = function () {
+      checkUser({email: email}).then(function (d) { toast(d && d.success ? 'A new code is on its way.' : ((d && d.error_message) || 'Could not send the code.'), !(d && d.success)); });
+    };
+    $('sForm').onsubmit = function (ev) {
+      ev.preventDefault();
+      var c = $('sCode').value.replace(/\D/g, '');
+      if (c.length !== 6) { $('sErr').textContent = 'Enter the 6-digit code.'; return; }
+      $('sGo').disabled = true; $('sErr').textContent = '';
+      checkUser({email: email, passcode: c}).then(function (d) {
+        if (d && d.success && d.user_token) {
+          try {
+            localStorage.setItem('google_auth_token', String(d.user_token));
+            localStorage.setItem('google_auth_email', String(d.user_email || d.email || email));
+            localStorage.setItem('google_auth_timestamp', String(Date.now()));
+            localStorage.setItem('company_id', String(d.company_id || ''));
+            localStorage.removeItem('wc_client_simplified');
+          } catch (e) { $('sGo').disabled = false; $('sErr').textContent = 'Your browser blocked sign-in storage. Turn off private mode and try again.'; return; }
+          loadPages();
+          return;
+        }
+        $('sGo').disabled = false; $('sCode').value = '';
+        $('sErr').textContent = (d && d.error_message) || 'That code did not work. Try again.';
+      }).catch(function () { $('sGo').disabled = false; $('sErr').textContent = 'No connection. Try again.'; });
+    };
+  }
+  // Signed in or out in another WideCast tab: follow it.
+  window.addEventListener('storage', function (ev) { if (ev.key === 'google_auth_token') loadPages(); });
+
+  function connectScreen(note) {
+    shell(false);
+    $('main').innerHTML = '<div class="center"><h1>Connect your Facebook Page</h1>' +
+      '<p>WideCast reads and answers your Page\'s Messenger conversations, posts to your Page and replies to comments, ' +
+      'only for the Pages you choose. You can disconnect any time.</p>' +
+      (note ? '<p class="hint">' + esc(note) + '</p>' : '') +
+      '<button class="btn" id="connect">' + FB + 'Connect Facebook Page</button></div>';
+    $('connect').onclick = connect;
+  }
+
+  function connect() {
+    // Same tab: Facebook's dialog, then the callback page brings the person back here.
+    api('/meta/connect/start', {return_to: location.href.split('#')[0]}).then(function (d) { location.href = d.url; })
+      .catch(function (e) { toast(e.message, true); });
+  }
+  window.addEventListener('message', function (ev) {
+    if (ev.origin === 'https://widecast.ai' && ev.data && ev.data.type === 'widecast_meta_connected') loadPages();
+  });
+
+  function loadPages(keep) {
+    if (!session()) return signIn();
+    return api('/meta/pages', {}).then(function (d) {
+      S.pages = d.pages || [];
+      if (!S.pages.length) return connectScreen();
+      var sel = $('pagesel');
+      sel.innerHTML = S.pages.map(function (p) { return '<option value="' + esc(p.page_id) + '">' + esc(p.page_name) + '</option>'; }).join('');
+      var want = keep && S.page ? S.page.page_id : (Q.get('page') || S.pages[0].page_id);
+      S.page = S.pages.filter(function (p) { return p.page_id === want; })[0] || S.pages[0];
+      sel.value = S.page.page_id;
+      shell(true);
+      pageChanged();
+    }).catch(function (e) {
+      if (e.code === 'owner_sign_in_required' || /auth|token|sign/i.test(e.code || '')) return signIn();
+      $('main').innerHTML = '<div class="center"><h1>Could not load your Pages</h1><p>' + esc(e.message) + '</p><button class="btn ghost" onclick="location.reload()">Try again</button></div>';
+    });
+  }
+
+  function pageChanged() {
+    $('pageimg').src = S.page.picture || '';
+    $('pageimg').classList.toggle('hide', !S.page.picture);
+    S.conv = null;
+    S.tab === 'inbox' ? showInbox() : showPosts();
+  }
+
+  // ── Messenger inbox ─────────────────────────────────────────────
+  function showInbox() {
+    $('tInbox').classList.add('on'); $('tPosts').classList.remove('on');
+    $('main').innerHTML = '<div class="inbox" id="inbox"><div class="list" id="list"><div class="empty">Loading conversations&hellip;</div></div>' +
+      '<section class="thread" id="thread"><div class="empty">Pick a conversation to read and reply.</div></section></div>';
+    api('/meta/conversations', {page_id: S.page.page_id, limit: 30}).then(function (d) {
+      S.convs = d.conversations || [];
+      $('list').innerHTML = S.convs.length ? S.convs.map(function (c, i) {
+        return '<button class="conv" data-i="' + i + '"><b>' + esc(c.name || 'Messenger user') + '</b><span class="' + (c.unread_count ? 'unread' : '') + '">' +
+          (c.last_from_page ? 'You: ' : '') + esc(c.last_message || '(attachment)') + '</span><span>' + esc(when(c.updated_time)) + '</span></button>';
+      }).join('') : '<div class="empty">No Messenger conversations yet.</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('.conv'), function (b) { b.onclick = function () { openConv(S.convs[+b.dataset.i]); }; });
+      var want = Q.get('c');
+      if (want) { var hit = S.convs.filter(function (c) { return c.conversation_id === want; })[0]; if (hit) openConv(hit); }
+    }).catch(function (e) { $('list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function openConv(c) {
+    S.conv = c;
+    Array.prototype.forEach.call(document.querySelectorAll('.conv'), function (b) { b.classList.toggle('on', S.convs[+b.dataset.i] === c); });
+    $('inbox').classList.add('reading');
+    var narrow = window.matchMedia('(max-width:760px)').matches;
+    $('thread').innerHTML = '<div class="threadhead">' + (narrow ? '<button class="back" id="convback">&larr; Back</button>' : '') + esc(c.name || 'Messenger user') + '</div>' +
+      '<div class="msgs" id="msgs"><div class="empty">Loading&hellip;</div></div>' +
+      '<form class="compose" id="reply"><textarea id="rtext" placeholder="Write a reply as ' + esc(S.page.page_name) + '" maxlength="2000"></textarea>' +
+      '<div class="row"><label class="toggle"><input type="checkbox" id="ragent"> Human agent reply (up to 7 days after their last message)</label>' +
+      '<button class="btn" id="rsend" type="submit">Send</button></div></form>';
+    if ($('convback')) $('convback').onclick = function () { $('inbox').classList.remove('reading'); };
+    $('reply').onsubmit = function (ev) { ev.preventDefault(); sendReply(); };
+    loadMsgs();
+  }
+
+  function loadMsgs() {
+    var c = S.conv;
+    return api('/meta/messages', {page_id: S.page.page_id, conversation_id: c.conversation_id, limit: 30}).then(function (d) {
+      if (S.conv !== c) return;
+      var m = d.messages || [];
+      $('msgs').innerHTML = m.length ? m.map(function (x) {
+        return '<div class="msg' + (x.from_page ? ' me' : '') + '">' + esc(x.text || (x.attachments ? '(attachment)' : '')) + '<small>' + esc(x.from_page ? S.page.page_name : (x.from_name || '')) + ' · ' + esc(when(x.created_time)) + '</small></div>';
+      }).join('') : '<div class="empty">No messages.</div>';
+      $('msgs').scrollTop = $('msgs').scrollHeight;
+    }).catch(function (e) { $('msgs').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function sendReply() {
+    var text = $('rtext').value.trim();
+    if (!text) return;
+    $('rsend').disabled = true;
+    api('/meta/reply', {page_id: S.page.page_id, psid: S.conv.psid, text: text, human_agent: $('ragent').checked}).then(function (d) {
+      $('rtext').value = '';
+      toast(d.human_agent ? 'Sent as a human agent reply.' : 'Reply sent.');
+      return loadMsgs();
+    }).catch(function (e) {
+      if (e.code === 'outside_reply_window') { $('ragent').checked = true; }
+      toast(e.message, true);
+    }).then(function () { $('rsend').disabled = false; });
+  }
+
+  // ── Posts ───────────────────────────────────────────────────────
+  function showPosts() {
+    $('tPosts').classList.add('on'); $('tInbox').classList.remove('on');
+    $('main').innerHTML = '<div class="posts"><div class="card"><div class="stats" id="stats"></div>' +
+      '<form id="pub"><textarea id="ptext" placeholder="Write a post for ' + esc(S.page.page_name) + '" maxlength="5000"></textarea>' +
+      '<div class="row"><span class="hint">Publishes now on your Facebook Page.</span><button class="btn" id="psend" type="submit">Publish to Facebook</button></div></form></div>' +
+      '<div id="plist"><div class="empty">Loading posts&hellip;</div></div></div>';
+    $('pub').onsubmit = function (ev) { ev.preventDefault(); publish(); };
+    loadPosts();
+    api('/meta/insights', {page_id: S.page.page_id}).then(function (d) {
+      var m = d.metrics || {}, sum = function (k) { return (m[k] || []).reduce(function (a, v) { return a + (+v.value || 0); }, 0); };
+      $('stats').innerHTML = '<span>Post engagements, last 2 days: <b>' + sum('page_post_engagements') + '</b></span><span>New follows, last 2 days: <b>' + sum('page_follows') + '</b></span>';
+    }).catch(function () { $('stats').classList.add('hide'); });
+  }
+
+  function loadPosts() {
+    return api('/meta/posts', {page_id: S.page.page_id, limit: 10}).then(function (d) {
+      var ps = d.posts || [];
+      $('plist').innerHTML = ps.length ? ps.map(function (p, i) {
+        return '<article class="card post"><p>' + esc(p.message || '(no text)') + '</p><div class="meta">' + esc(when(p.created_time)) + ' · ' + p.comment_count + ' comments' +
+          (p.permalink_url ? ' · <a href="' + esc(p.permalink_url) + '" target="_blank" rel="noopener">Open on Facebook</a>' : '') + '</div>' +
+          (p.comments || []).map(function (c) {
+            return '<div class="cmt"><span class="who">' + esc(c.from_name || 'Someone') + '</span> ' + esc(c.message || '') +
+              '<form data-c="' + esc(c.comment_id) + '"><input placeholder="Reply as ' + esc(S.page.page_name) + '" maxlength="2000"><button class="btn ghost" type="submit">Reply</button></form></div>';
+          }).join('') + '</article>';
+      }).join('') : '<div class="empty">No posts yet.</div>';
+      Array.prototype.forEach.call(document.querySelectorAll('.cmt form'), function (f) {
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          var inp = f.querySelector('input'), msg = inp.value.trim();
+          if (!msg) return;
+          api('/meta/comments/reply', {page_id: S.page.page_id, comment_id: f.dataset.c, message: msg})
+            .then(function () { inp.value = ''; toast('Reply posted under the comment.'); loadPosts(); })
+            .catch(function (e) { toast(e.message, true); });
+        };
+      });
+    }).catch(function (e) { $('plist').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function publish() {
+    var text = $('ptext').value.trim();
+    if (!text) return;
+    $('psend').disabled = true;
+    api('/meta/posts/publish', {page_id: S.page.page_id, message: text}).then(function () {
+      $('ptext').value = ''; toast('Published on ' + S.page.page_name + '.'); return loadPosts();
+    }).catch(function (e) { toast(e.message, true); }).then(function () { $('psend').disabled = false; });
+  }
+
+  // ── header controls ─────────────────────────────────────────────
+  $('pagesel').onchange = function () { S.page = S.pages.filter(function (p) { return p.page_id === $('pagesel').value; })[0]; pageChanged(); };
+  $('tInbox').onclick = function () { S.tab = 'inbox'; showInbox(); };
+  $('tPosts').onclick = function () { S.tab = 'posts'; showPosts(); };
+  $('menubtn').onclick = function (ev) { ev.stopPropagation(); $('menu').classList.toggle('open'); };
+  document.addEventListener('click', function () { $('menu').classList.remove('open'); });
+  $('mConnect').onclick = connect;
+  $('mRefresh').onclick = function () { pageChanged(); };
+  $('mDisconnect').onclick = function () {
+    if (!S.page) return;
+    api('/meta/pages/disconnect', {page_id: S.page.page_id}).then(function () { toast(S.page.page_name + ' is disconnected.'); S.page = null; loadPages(); })
+      .catch(function (e) { toast(e.message, true); });
+  };
+
+  loadPages();
+})();
+</script>
+</body>
+</html>

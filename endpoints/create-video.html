@@ -299,7 +299,7 @@
 <div class="highlight"><pre><span></span><code><span class="err">POST /v1/create_video</span>
 <span class="err">Authorization: Bearer wc_live_REPLACE_ME   # required when key enforcement is on (401 otherwise)</span>
 <span class="err">Content-Type: application/json</span>
-<span class="err">Idempotency-Key: &lt;uuid&gt;                    # optional; read but not enforced in pilot</span>
+<span class="err">Idempotency-Key: &lt;uuid&gt;                    # optional; the same key + body within 24 h answers with the first result</span>
 
 <span class="err">{</span>
 <span class="err">  &quot;source&quot;:          &quot;text&quot;,                      // optional, default &quot;text&quot;</span>
